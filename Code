@@ -1,0 +1,71 @@
+import cv2
+import numpy as np
+import matplotlib.pyplot as plt
+
+def show(images, titles, cols=None, figsize=(12, 5)):
+    """Display grayscale images side by side."""
+    cols = cols or len(images)
+    rows = int(np.ceil(len(images) / cols))
+    plt.figure(figsize=figsize)
+    for i, (im, t) in enumerate(zip(images, titles)):
+        plt.subplot(rows, cols, i + 1)
+        plt.imshow(im, cmap='gray', vmin=0, vmax=255)
+        plt.title(t)
+        plt.axis('off')
+    plt.tight_layout()
+    plt.show()
+
+img = cv2.imread('img.tif', cv2.IMREAD_GRAYSCALE)
+assert img is not None, "img.tif not found - check the file path"
+show([img], ['Original'])
+negative = 255 - img                 # manual version
+negative_cv = cv2.bitwise_not(img)   # OpenCV version
+
+print("Both methods identical:", np.array_equal(negative, negative_cv))
+show([img, negative], ['Original', 'Negative'])
+img_float = img.astype(np.float32)
+
+c = 255 / np.log(1 + np.max(img_float))
+log_img = c * np.log1p(img_float)          # s = c * log(1 + r)
+log_img = np.uint8(np.clip(log_img, 0, 255))
+
+show([img, log_img], ['Original', 'Log transform'])
+gammas = [0.3, 0.5, 1.5, 2.5]
+results = []
+for g in gammas:
+    s = 255 * (img / 255.0) ** g           # normalise -> power -> rescale
+    results.append(np.uint8(np.clip(s, 0, 255)))
+
+show([img] + results,
+     ['Original'] + [f'gamma = {g}' for g in gammas],
+     cols=5, figsize=(18, 4))
+gauss_noisy = cv2.imread('gaussianNoiseImg.tif', 0)
+sp_noisy    = cv2.imread('peppersaltImg.tif', 0)
+
+avg3  = cv2.blur(gauss_noisy, (3, 3))
+avg7  = cv2.blur(gauss_noisy, (7, 7))
+avg15 = cv2.blur(gauss_noisy, (15, 15))
+
+show([gauss_noisy, avg3, avg7, avg15],
+     ['Gaussian noise', 'Average 3x3', 'Average 7x7', 'Average 15x15'])
+gb3 = cv2.GaussianBlur(gauss_noisy, (3, 3), 0)
+gb7 = cv2.GaussianBlur(gauss_noisy, (7, 7), 0)
+gb15 = cv2.GaussianBlur(gauss_noisy, (15, 15), 0)
+
+show([gauss_noisy, gb3, gb7, gb15],
+     ['Gaussian noise', 'Gaussian 3x3', 'Gaussian 7x7', 'Gaussian 15x15'])
+
+# Direct comparison with averaging at the same kernel size
+show([avg7, gb7], ['Average 7x7', 'Gaussian 7x7'], figsize=(10, 5))
+med3 = cv2.medianBlur(sp_noisy, 3)
+med5 = cv2.medianBlur(sp_noisy, 5)
+avg_sp = cv2.blur(sp_noisy, (5, 5))
+gb_sp  = cv2.GaussianBlur(sp_noisy, (5, 5), 0)
+
+show([sp_noisy, avg_sp, gb_sp, med3, med5],
+     ['Salt & pepper', 'Average 5x5', 'Gaussian 5x5', 'Median 3x3', 'Median 5x5'],
+     cols=5, figsize=(18, 4))
+
+# Bonus: median on Gaussian noise too
+show([gauss_noisy, cv2.medianBlur(gauss_noisy, 5)],
+     ['Gaussian noise', 'Median 5x5'], figsize=(10, 5))
